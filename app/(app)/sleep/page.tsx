@@ -3,13 +3,17 @@ import { IconHeartbeat, IconMoonOff } from "@tabler/icons-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/EmptyState";
+import { SleepScoreChart } from "@/components/dashboard/SleepScoreChart";
 import { GarminErrorState } from "@/components/GarminErrorState";
 import { getNights } from "@/lib/data/sleep";
-import { dayjs } from "@/lib/dates";
+import { ISO_DATE, dayjs, today } from "@/lib/dates";
 import { GarminError } from "@/lib/garmin/errors";
 import { formatCount, formatDuration, formatPercent } from "@/lib/format";
 import { rollingWindow, WINDOW_KEYS, type RollingWindow } from "@/lib/period";
-import { summarizeSleep, type SleepSummary } from "@/lib/sleep";
+import { dailySleep, summarizeSleep, weeklySleep, type SleepSummary } from "@/lib/sleep";
+
+/** The per-day chart shows whole ISO weeks: this many, the current one included. */
+const CHART_WEEKS = 12;
 
 export const metadata = { title: "Sommeil" };
 
@@ -60,6 +64,8 @@ async function SleepStats() {
   }
 
   const columns: Column[] = windows.map((w) => ({ ...w, summary: summarizeSleep(nights, w) }));
+  const year = windows.at(-1)!;
+  const recentWeeks = { from: today().startOf("isoWeek").subtract(CHART_WEEKS - 1, "week").format(ISO_DATE), to: year.to };
 
   return (
     <Stack gap="xl">
@@ -72,6 +78,15 @@ async function SleepStats() {
             <HrCard key={c.key} column={c} />
           ))}
         </SimpleGrid>
+      </section>
+
+      <section aria-labelledby="sleep-score">
+        <Title id="sleep-score" order={2} fz="lg" mb="sm">
+          Score de sommeil dans le temps
+        </Title>
+        <Card padding="lg">
+          <SleepScoreChart days={dailySleep(nights, recentWeeks)} weeks={weeklySleep(nights, year)} />
+        </Card>
       </section>
 
       <section aria-labelledby="sleep-quality">
@@ -196,6 +211,10 @@ function SleepSkeleton() {
             <Skeleton key={i} h={210} radius="lg" />
           ))}
         </SimpleGrid>
+      </Stack>
+      <Stack gap="sm">
+        <Skeleton h={24} w={260} maw="100%" radius="sm" />
+        <Skeleton h={400} radius="lg" />
       </Stack>
       <Stack gap="sm">
         <Skeleton h={24} w={200} radius="sm" />

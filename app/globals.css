@@ -33,6 +33,7 @@ body {
  * Data-viz tokens, validated with the dataviz skill (CVD + contrast) in both schemes.
  * Sport hues are categorical: rendered in SPORT_CATEGORIES order, always with a text label.
  * HR zones are a single-hue ordinal ramp, Z1 → Z5.
+ * --viz-sleep is the single hue of the sleep-score bars (never shown next to sports).
  */
 :root,
 [data-mantine-color-scheme="light"] {
@@ -48,7 +49,9 @@ body {
   --zone-3: #e03131;
   --zone-4: #b82525;
   --zone-5: #8a1c1c;
+  --viz-sleep: #6250d6;
   --viz-track: var(--mantine-color-gray-1);
+  --viz-band: var(--mantine-color-gray-2);
   --positive: var(--mantine-color-teal-8);
   --negative: var(--mantine-color-red-8);
 }
@@ -66,7 +69,9 @@ body {
   --zone-3: #e86f6f;
   --zone-4: #f5a0a0;
   --zone-5: #ffd5d5;
+  --viz-sleep: #9085e9;
   --viz-track: var(--mantine-color-dark-5);
+  --viz-band: var(--mantine-color-dark-5);
   --positive: var(--mantine-color-teal-4);
   --negative: var(--mantine-color-red-4);
 }

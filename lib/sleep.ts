@@ -1,3 +1,4 @@
+import { ISO_DATE, dayjs } from "./dates";
 import type { DateRange } from "./period";
 import { inRange } from "./period";
 
@@ -70,4 +71,57 @@ export function summarizeSleep(all: Night[], range: DateRange): SleepSummary {
     avgHrv: mean(nights.map((n) => n.hrv)),
     avgRespiration: mean(nights.map((n) => n.respiration)),
   };
+}
+
+/** One bar of the sleep-score chart: a night, or an ISO week of nights. */
+export type SleepBar = {
+  /** The day, or the Monday of the week */
+  key: string;
+  /** What the bars are visually grouped by: the week's Monday for days, `YYYY-MM` for weeks */
+  group: string;
+  /** Sleep score (mean over the week's scored nights), null when no night has one */
+  score: number | null;
+  /** Sleep duration (mean per tracked night), null without a tracked night */
+  sleepSeconds: number | null;
+  nights: number;
+};
+
+/** One bar per calendar day of the range, grouped by ISO week. */
+export function dailySleep(all: Night[], range: DateRange): SleepBar[] {
+  const byDate = new Map(all.map((n) => [n.date, n]));
+  const bars: SleepBar[] = [];
+  for (let d = dayjs(range.from); !d.isAfter(dayjs(range.to)); d = d.add(1, "day")) {
+    const night = byDate.get(d.format(ISO_DATE));
+    bars.push({
+      key: d.format(ISO_DATE),
+      group: d.startOf("isoWeek").format(ISO_DATE),
+      score: night?.score ?? null,
+      sleepSeconds: night?.sleepSeconds ?? null,
+      nights: night ? 1 : 0,
+    });
+  }
+  return bars;
+}
+
+/** One bar per ISO week touching the range, grouped by the month holding most of the week (its Thursday). */
+export function weeklySleep(all: Night[], range: DateRange): SleepBar[] {
+  const byWeek = new Map<string, Night[]>();
+  for (const n of all) {
+    if (!inRange(n.date, range)) continue;
+    const week = dayjs(n.date).startOf("isoWeek").format(ISO_DATE);
+    byWeek.set(week, [...(byWeek.get(week) ?? []), n]);
+  }
+  const bars: SleepBar[] = [];
+  for (let w = dayjs(range.from).startOf("isoWeek"); !w.isAfter(dayjs(range.to)); w = w.add(1, "week")) {
+    const key = w.format(ISO_DATE);
+    const nights = byWeek.get(key) ?? [];
+    bars.push({
+      key,
+      group: w.add(3, "day").format("YYYY-MM"),
+      score: mean(nights.map((n) => n.score)),
+      sleepSeconds: mean(nights.map((n) => n.sleepSeconds)),
+      nights: nights.length,
+    });
+  }
+  return bars;
 }
