@@ -9,15 +9,19 @@ import { getNights } from "@/lib/data/sleep";
 import { ISO_DATE, dayjs, today } from "@/lib/dates";
 import { GarminError } from "@/lib/garmin/errors";
 import { formatCount, formatDuration, formatPercent } from "@/lib/format";
-import { rollingWindow, WINDOW_KEYS, type RollingWindow } from "@/lib/period";
+import { parsePeriod, rollingWindow, WINDOW_KEYS, type RollingWindow } from "@/lib/period";
 import { dailySleep, summarizeSleep, weeklySleep, type SleepSummary } from "@/lib/sleep";
 
 /** The per-day chart shows whole ISO weeks: this many, the current one included. */
 const CHART_WEEKS = 12;
+/** How far back a custom chart period can go (one Garmin call per night not yet cached). */
+const CHART_MAX_MONTHS = 24;
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export const metadata = { title: "Sommeil" };
 
-export default function SleepPage() {
+export default function SleepPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Stack gap="xl">
       <div>
@@ -27,7 +31,7 @@ export default function SleepPage() {
         <Text c="dimmed">Fréquence cardiaque et qualité du sommeil sur des périodes glissantes. Chaque nuit compte pour le jour du réveil.</Text>
       </div>
       <Suspense fallback={<SleepSkeleton />}>
-        <SleepStats />
+        <SleepStats searchParams={searchParams} />
       </Suspense>
     </Stack>
   );
@@ -39,15 +43,25 @@ const orDash = <T,>(v: T | null, format: (v: T) => string) => (v === null ? "—
 
 type Column = RollingWindow & { summary: SleepSummary };
 
-async function SleepStats() {
+async function SleepStats({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
   // Windows are relative to "today": resolve them at request time.
   await connection();
   const windows = WINDOW_KEYS.map(rollingWindow);
+  const year = windows.at(-1)!;
+
+  // Optional custom period for the chart (`?from=&to=`), clamped to what we accept to fetch.
+  const earliest = today().subtract(CHART_MAX_MONTHS, "month").format(ISO_DATE);
+  const requested = parsePeriod({ from: params.from, to: params.to });
+  const custom =
+    requested.preset === "custom" && requested.from <= year.to && requested.to >= earliest
+      ? { from: requested.from < earliest ? earliest : requested.from, to: requested.to > year.to ? year.to : requested.to }
+      : null;
 
   let nights;
   try {
-    // One fetch for the widest window; the shorter ones are slices of it.
-    nights = await getNights(windows.at(-1)!);
+    // One fetch for the widest window (stretched back by an older custom period); the rest are slices of it.
+    nights = await getNights({ from: custom && custom.from < year.from ? custom.from : year.from, to: year.to });
   } catch (error) {
     if (!(error instanceof GarminError)) throw error;
     return <GarminErrorState error={error} />;
@@ -58,17 +72,32 @@ async function SleepStats() {
       <EmptyState
         icon={IconMoonOff}
         title="Aucune nuit enregistrée"
-        description="Garmin Connect n'a pas de données de sommeil sur les 12 derniers mois. Portez la montre la nuit pour les voir ici."
+        description="Garmin Connect n'a pas de données de sommeil sur la période. Portez la montre la nuit pour les voir ici."
       />
     );
   }
 
   const columns: Column[] = windows.map((w) => ({ ...w, summary: summarizeSleep(nights, w) }));
-  const year = windows.at(-1)!;
   const recentWeeks = { from: today().startOf("isoWeek").subtract(CHART_WEEKS - 1, "week").format(ISO_DATE), to: year.to };
 
   return (
     <Stack gap="xl">
+      <section aria-labelledby="sleep-score">
+        <Title id="sleep-score" order={2} fz="lg" mb="sm">
+          Score de sommeil dans le temps
+        </Title>
+        <Card padding="lg">
+          <SleepScoreChart
+            key={custom ? `${custom.from}_${custom.to}` : "default"}
+            days={dailySleep(nights, custom ?? recentWeeks)}
+            weeks={weeklySleep(nights, custom ?? year)}
+            custom={custom}
+            minDate={earliest}
+            maxDate={year.to}
+          />
+        </Card>
+      </section>
+
       <section aria-labelledby="sleep-hr">
         <Title id="sleep-hr" order={2} fz="lg" mb="sm">
           Fréquence cardiaque pendant le sommeil
@@ -78,15 +107,6 @@ async function SleepStats() {
             <HrCard key={c.key} column={c} />
           ))}
         </SimpleGrid>
-      </section>
-
-      <section aria-labelledby="sleep-score">
-        <Title id="sleep-score" order={2} fz="lg" mb="sm">
-          Score de sommeil dans le temps
-        </Title>
-        <Card padding="lg">
-          <SleepScoreChart days={dailySleep(nights, recentWeeks)} weeks={weeklySleep(nights, year)} />
-        </Card>
       </section>
 
       <section aria-labelledby="sleep-quality">
@@ -205,16 +225,16 @@ function SleepSkeleton() {
   return (
     <Stack gap="xl" aria-busy aria-label="Chargement des données de sommeil">
       <Stack gap="sm">
+        <Skeleton h={24} w={260} maw="100%" radius="sm" />
+        <Skeleton h={400} radius="lg" />
+      </Stack>
+      <Stack gap="sm">
         <Skeleton h={24} w={320} maw="100%" radius="sm" />
         <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="md">
           {Array.from({ length: 3 }, (_, i) => (
             <Skeleton key={i} h={210} radius="lg" />
           ))}
         </SimpleGrid>
-      </Stack>
-      <Stack gap="sm">
-        <Skeleton h={24} w={260} maw="100%" radius="sm" />
-        <Skeleton h={400} radius="lg" />
       </Stack>
       <Stack gap="sm">
         <Skeleton h={24} w={200} radius="sm" />

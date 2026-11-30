@@ -9,7 +9,7 @@ Personal dashboard of real time spent on Garmin activities. Full spec: `docs/spe
 
 ## Pages
 - `/` Vélo: km on rolling 7 d / 30 d / 12 months, km per day (Move IQ estimated km labelled), and a 24-month km-per-day chart (`components/dashboard/DistanceChart.tsx`, `lib/daily-distance.ts`).
-- `/sleep` Sommeil: sleep HR (average + lowest) and quality per rolling window. Sleep-score bar chart per day (12 ISO weeks, bands per week) or per week (12 months, bands per month): `components/dashboard/SleepScoreChart.tsx`, `dailySleep` / `weeklySleep` in `lib/sleep.ts`.
+- `/sleep` Sommeil: sleep HR (average + lowest) and quality per rolling window. Sleep-score bar chart per day (12 ISO weeks, bands per week) or per week (12 months, bands per month), or over a custom period (`?from=&to=`, up to 24 months back): `components/dashboard/SleepScoreChart.tsx`, `dailySleep` / `weeklySleep` in `lib/sleep.ts`.
 - `/stats` advanced stats dashboard (period + sport filters). Menu: `components/shell/MainNav.tsx`.
 
 ## Conventions
